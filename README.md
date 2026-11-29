@@ -79,6 +79,8 @@
 - `完全权限`：权限档位（`danger-full-access` / `workspace-write` / `read-only` / `auto`）
 - `标准模式`：智能体预设（`standard` / `ptc` / `minimal` / `cordis`）
 
+返回值保证是**无损 JSON**：窗口大小还没落盘时直接省略 `contextPct`、页脚显示 `上下文 -%`，不会把 `NaN` 塞进工具结果（DSH 会因此拒收整条结果，报 `value is not lossless JSON`，页脚反而丢失；v1.0.1 已修）。
+
 Web 界面里的会话不会带这一行。页脚数据取自 DSH 的会话投影缓存，不是估算。
 
 ### 渠道注册表登记
@@ -114,7 +116,15 @@ Web 界面里的会话不会带这一行。页脚数据取自 DSH 的会话投�
 
 - **主动推送只支持文本**：`wechat_send` 与 `de_channel_send` 发图片/文件需要 iLink 的 CDN 分片上传 + AES-ECB 加密，尚未实现。**对话内回传文件/图片是通的**（让模型把文件交出来，宿主会投递到这条微信会话）。
 - 主动发送依赖微信下发的 `context_token`；长时间不收发消息后可能失效，让机器人收到一条新消息即可恢复。
-- 页脚数据来自本机会话投影缓存，刚开的会话在第一次落盘前可能显示 `¥- · 上下文 -%`。
+- 页脚数据来自本机会话投影缓存，刚开的会话在第一次落盘前显示 `¥- · 上下文 -%`（页脚照常贴出，不会整行丢失）。
+
+## 更新日志
+
+### 1.0.1
+
+- **修**：`wechat_usage` 在会话刚开、投影里 `contextWindow` 还是 `0` 时把 `contextPct` 算成 `NaN`，返回值不是无损 JSON，被 DSH 安检整条拒收（`tool "wechat_usage" returned invalid output: value is not lossless JSON`），回复末尾的用量页脚缺失。现在未知值用 `null` / 省略字段表示，页脚显示 `上下文 -%`。
+- **修**：`computeFooter` 的 `cost` / `contextPct` 不再可能返回 `NaN`；工具层只透传 `Number.isFinite` 的数值字段，并对计算异常做回退（`¥- · 上下文 -% · 权限未知 · 模式未知`）。
+- **加**：`_usage-lossless-test.mjs` 回归测试（正常 / 窗口=0 / 无 contextPressure / 投影缺失 / JSON 损坏 / 路径注入 / 无 exec 共 7 个场景，附带与 DSH 同款的无损 JSON 断言）。
 
 ## 安装
 

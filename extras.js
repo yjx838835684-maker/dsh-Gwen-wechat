@@ -17,6 +17,8 @@ export const name = 'dsh-wechat-extras'
 export const inject = ['tools', 'systemPrompt']
 
 const FOOTER_EXAMPLE = '¥0.123 · 上下文 8.4% · 完全权限 · 标准模式'
+/** 没有会话投影时的兜底页脚（也是本工具的最后一道防线）。 */
+const FOOTER_UNKNOWN = '¥- · 上下文 -% · 权限未知 · 模式未知'
 
 function sessionIdOf(exec) {
   return exec?.agent?.session?.id ?? exec?.session?.id ?? null
@@ -82,15 +84,24 @@ function wechatUsageTool() {
       },
     },
     execute(args, exec) {
-      const footer = computeFooter(sessionIdOf(exec))
-      if (!footer) return { line: '¥- · 上下文 -% · 权限未知 · 模式未知' }
-      return {
-        line: footer.line,
-        cost: Number(footer.cost.toFixed(6)),
-        contextPct: Number(footer.contextPct.toFixed(1)),
-        permission: footer.permission,
-        preset: footer.preset,
+      // 只返回「无损 JSON」：绝不让 NaN / Infinity / undefined 漏出去。
+      // DSH 会校验工具返回值，含这类值会让整条结果被拒（"value is not lossless JSON"），
+      // 页脚反而丢失；宁可少字段，也不返回脏值。
+      let footer = null
+      try {
+        footer = computeFooter(sessionIdOf(exec))
+      } catch (error) {
+        console.error('[dsh-wechat] 计算用量页脚失败（回退为未知）：', error?.message ?? error)
       }
+      if (!footer) return { line: FOOTER_UNKNOWN }
+      const value = {
+        line: String(footer.line ?? FOOTER_UNKNOWN),
+        permission: String(footer.permission ?? '权限未知'),
+        preset: String(footer.preset ?? '模式未知'),
+      }
+      if (Number.isFinite(footer.cost)) value.cost = Number(footer.cost.toFixed(6))
+      if (Number.isFinite(footer.contextPct)) value.contextPct = Number(footer.contextPct.toFixed(1))
+      return value
     },
   }
 }
