@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "IM 机器人 (dsh-im)",
-    "description": "把微信、飞书、企微、钉钉、QQ、Telegram、WhatsApp、Slack、Discord、Matrix接入DSH。"
+    "title": "微信助手 (dsh-wechat)",
+    "description": "改良版 dsh 微信推送助手：扫码绑定微信机器人、会话切换、连续消息合并、主动推送，并在每条微信回复末尾追加用量页脚。"
   }
 }
