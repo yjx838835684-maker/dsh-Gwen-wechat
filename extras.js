@@ -1,0 +1,156 @@
+/**
+ * dsh-wechat/extras —— 在完整 IM 宿主（lib/index.js）之上叠加的三件事：
+ *
+ *  ① 渠道登记：把微信的主动发送能力登记进全局渠道注册表
+ *     `globalThis.__dshChannelNotify.weixin`，让 dsh-memory-evolve 的
+ *     de_channel_send / de_notify 也能直接发微信。
+ *  ② 工具：`wechat_send`（主动推一条文本）、`wechat_usage`（取当前会话用量页脚）。
+ *  ③ 页脚：在微信会话里注入格式要求，回复最后一行追加一行用量：
+ *     `¥0.123 · 上下文 8.4% · 完全权限 · 标准模式`。
+ *
+ * 账号数据与主包共用（~/.dsh/integrations/dsh-weixin/** + .credentials.yaml）。
+ */
+import { installChannel, uninstallChannel, channelStatus, sendWeixinText, wechatSessionIds } from './lib/weixin.js'
+import { computeFooter } from './lib/usage.js'
+
+export const name = 'dsh-wechat-extras'
+export const inject = ['tools', 'systemPrompt']
+
+const FOOTER_EXAMPLE = '¥0.123 · 上下文 8.4% · 完全权限 · 标准模式'
+
+function sessionIdOf(exec) {
+  return exec?.agent?.session?.id ?? exec?.session?.id ?? null
+}
+
+function wechatSendTool() {
+  return {
+    name: 'wechat_send',
+    description:
+      '主动给你的微信发一条文本（DSH→微信单向推送）。用于定时任务结束、后台任务完成、或你不在电脑前时喊你。' +
+      '内容为纯文本；缺省目标=微信机器人最近交互的那个人。发送失败会抛出具体原因（机器人未配置/未连接/平台拒绝）。',
+    parameters: {
+      type: 'object',
+      properties: {
+        content: { type: 'string', description: '要发送的文本正文' },
+      },
+      required: ['content'],
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          ok: { type: 'boolean', description: '是否发送成功' },
+          toUserId: { type: 'string', description: '接收方微信用户标识' },
+          messageId: { type: 'string', description: '本条消息的 client_id' },
+        },
+        required: ['ok', 'toUserId', 'messageId'],
+      },
+      render(_args, value) {
+        return `微信已发送 → ${value?.toUserId ?? ''}`
+      },
+    },
+    async execute(args) {
+      const result = await sendWeixinText(String(args?.content ?? ''))
+      return { ok: true, toUserId: result.toUserId, messageId: result.clientId }
+    },
+  }
+}
+
+function wechatUsageTool() {
+  return {
+    name: 'wechat_usage',
+    description:
+      '取当前会话的用量页脚：`¥消耗 · 上下文 N% · 权限模式 · 运行模式`。' +
+      '在微信会话里回复用户时，把它返回的 line 原样作为回复的最后一行。',
+    parameters: { type: 'object', properties: {}, required: [] },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          line: { type: 'string', description: '整行页脚文本' },
+          cost: { type: 'number', description: '本会话累计消耗（人民币元）' },
+          contextPct: { type: 'number', description: '上下文占用百分比' },
+          permission: { type: 'string', description: '权限模式中文名' },
+          preset: { type: 'string', description: '运行模式中文名' },
+        },
+        required: ['line'],
+      },
+      render(_args, value) {
+        return value?.line ?? '暂无用量数据'
+      },
+    },
+    execute(args, exec) {
+      const footer = computeFooter(sessionIdOf(exec))
+      if (!footer) return { line: '¥- · 上下文 -% · 权限未知 · 模式未知' }
+      return {
+        line: footer.line,
+        cost: Number(footer.cost.toFixed(6)),
+        contextPct: Number(footer.contextPct.toFixed(1)),
+        permission: footer.permission,
+        preset: footer.preset,
+      }
+    },
+  }
+}
+
+/** 只有绑定在微信私聊上的会话才注入页脚指令，其它会话返回空串。 */
+function footerInstructionText(context) {
+  const sessionId = context?.agent?.session?.id ?? null
+  if (!sessionId) return ''
+  const bound = wechatSessionIds()
+  if (bound.size === 0 || !bound.has(sessionId)) return ''
+  return [
+    '这是微信会话（用户在微信里和你对话）。',
+    '硬性格式要求：每次回复的**最后一行**必须原样追加 `wechat_usage` 工具返回的 line，形如：',
+    FOOTER_EXAMPLE,
+    '规则：',
+    '1. 本轮结束前调用一次 `wechat_usage`，用它的最新返回值；不要自己估算金额或百分比。',
+    '2. 该行不在代码块里、不加粗、不解释、后面不跟别的内容。',
+    '3. 如果 `wechat_usage` 返回 `¥- · 上下文 -% ...`，说明当前会话还没有投影数据，照样原样贴。',
+  ].join('\n')
+}
+
+export function apply(ctx) {
+  try {
+    const installed = installChannel(console)
+    console.info(`[dsh-wechat] ${installed ? '已登记' : '跳过'} weixin 渠道：${JSON.stringify(channelStatus())}`)
+    ctx.on?.('dispose', () => {
+      try {
+        uninstallChannel()
+      } catch {
+        /* 卸载期忽略 */
+      }
+    })
+  } catch (error) {
+    console.error('[dsh-wechat] 渠道登记失败（不影响其它功能）：', error?.message ?? error)
+  }
+
+  try {
+    ctx.effect(() => ctx.tools.register(wechatSendTool()), 'dsh-wechat: wechat_send')
+    ctx.effect(() => ctx.tools.register(wechatUsageTool()), 'dsh-wechat: wechat_usage')
+  } catch (error) {
+    console.error('[dsh-wechat] 工具注册失败：', error?.message ?? error)
+  }
+
+  try {
+    ctx.effect(
+      () =>
+        ctx.systemPrompt.context({
+          name: 'dsh-wechat:usage-footer',
+          order: 810,
+          text: footerInstructionText,
+        }),
+      'dsh-wechat: usage footer instruction',
+    )
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('already registered')) {
+      console.warn('[dsh-wechat] usage-footer 已注册，跳过（幂等保护）')
+    } else {
+      console.error('[dsh-wechat] 页脚指令注册失败：', error?.message ?? error)
+    }
+  }
+}
+
+export default { name, apply }

@@ -1,0 +1,8 @@
+# dsh-wechat bundle patch：宿主 IM 主体 + 微信增强（主动推送 / 用量页脚）。
+# 安装：dsh plugin --profile <name> add github:yjx838835684-maker/dsh-wechat
+# 注意：本包已包含完整 IM 宿主（派生自 @xmanrui/dsh-im），不要与原版同时安装。
+- insert:
+    - id: dsh-wechat
+      name: 'dsh-wechat'
+    - id: dsh-wechat-extras
+      name: 'dsh-wechat/extras'

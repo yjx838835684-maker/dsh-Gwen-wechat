@@ -1,0 +1,92 @@
+{
+  "name": "dsh-wechat",
+  "version": "1.0.0",
+  "description": "改良版 dsh 微信推送助手：把微信完整接入 DeepSeek Harness——扫码绑定、收发消息、连续消息合并、会话切换、主动推送，并在每条微信回复末尾追加一行用量页脚（消耗人民币 / 上下文 / 权限模式 / 运行模式）。",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./extras": "./extras.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "lib",
+    "locale",
+    "assets",
+    "extras.js",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "PROACTIVE_DELIVERY.md",
+    "PROACTIVE_DELIVERY.en.md"
+  ],
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "wechat",
+    "weixin",
+    "im",
+    "channel",
+    "usage",
+    "footer"
+  ],
+  "author": "yjx838835684-maker",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yjx838835684-maker/dsh-wechat.git"
+  },
+  "homepage": "https://github.com/yjx838835684-maker/dsh-wechat#readme",
+  "bugs": {
+    "url": "https://github.com/yjx838835684-maker/dsh-wechat/issues"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-runtime",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-locale"
+      ],
+      "platform": "web"
+    },
+    "compatibility": {
+      "dsh": "0.2.1-rc.2",
+      "dshReleases": {
+        "0.2.0-rc.2": "compatible",
+        "0.2.1-rc.2": "compatible",
+        "0.2.2-rc.5": "compatible"
+      },
+      "profiles": [
+        "web"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=22.19"
+  },
+  "dependencies": {
+    "@matrix-org/olm": "3.2.15",
+    "@tencent-connect/qqbot-connector": "1.2.0",
+    "@tencent-connect/qqbot-nodejs": "1.0.4",
+    "@wecom/aibot-node-sdk": "1.0.7",
+    "dingtalk-stream": "2.1.4",
+    "imapflow": "^2.0.5",
+    "mailparser": "^3.9.43",
+    "nodemailer": "^10.1.4",
+    "qrcode": "1.5.4",
+    "undici": "7.30.1"
+  },
+  "optionalDependencies": {
+    "@tencent-qqmail/agently-cli": "^1.0.18",
+    "sharp": "0.35.5"
+  }
+}
