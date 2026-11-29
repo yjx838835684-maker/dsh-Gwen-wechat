@@ -14,7 +14,7 @@ const extrasApply = extrasModule.apply
 const hostInject = Array.isArray(hostModule.inject) ? hostModule.inject : []
 const extrasInject = Array.isArray(extrasModule.inject) ? extrasModule.inject : []
 
-export const name = hostModule.name ?? 'dsh-wechat'
+export const name = 'dsh-wechat'
 export const inject = Array.from(new Set([...hostInject, ...extrasInject]))
 
 /** 宿主包的工厂导出原样透传（部分宿主版本走工厂而不是 apply）。 */
