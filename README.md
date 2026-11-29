@@ -85,13 +85,20 @@ Web 界面里的会话不会带这一行。页脚数据取自 DSH 的会话投�
 
 把微信登记进 `globalThis.__dshChannelNotify.weixin`，装了 [`dsh-memory-evolve`](https://github.com/yjx838835684-maker/dsh-memory-evolve) 时，它的 `de_channel_send` / `de_notify` 可直接发微信。
 
-## 六、出站文本整形
+## 六、微信回复风格
 
+插件会向**绑定在微信上的会话**注入一条写作指令（其它会话不注入）：
+
+- 默认 8 行内讲完：先结论、最多 5 条要点，不写流程流水账与客套话
+- **该长就长**：需要完整命令、多步操作步骤或方案对比时写全；判断标准是「用户照这条能不能直接做完」，不是行数
+- 绝不省略：结论本身、数字/金额/时间/路径/命令/错误码、需要用户确认的选项、失败与风险提示
+
+## 七、出站文本整形
 发送前对 markdown 做轻量降级：标题变【标题】、去掉加粗/斜体/行内代码标记、代码块去围栏并缩进、链接保留为「文字（url）」。**markdown 表格原样保留**（微信客户端可正常渲染）。
 
 `~/.dsh/integrations/dsh-weixin/behavior.json` 里加 `"plainText": false` 可以关闭。
 
-## 七、参数（`~/.dsh/integrations/dsh-weixin/behavior.json`）
+## 八、参数（`~/.dsh/integrations/dsh-weixin/behavior.json`）
 
 | 字段 | 默认 | 含义 |
 | --- | --- | --- |
@@ -103,7 +110,7 @@ Web 界面里的会话不会带这一行。页脚数据取自 DSH 的会话投�
 
 改完在「设置 → Gwen机器人 → 重新连接」点一下即可生效，不需要重启整个应用。
 
-## 八、限制
+## 九、限制
 
 - **主动推送只支持文本**：`wechat_send` 与 `de_channel_send` 发图片/文件需要 iLink 的 CDN 分片上传 + AES-ECB 加密，尚未实现。**对话内回传文件/图片是通的**（让模型把文件交出来，宿主会投递到这条微信会话）。
 - 主动发送依赖微信下发的 `context_token`；长时间不收发消息后可能失效，让机器人收到一条新消息即可恢复。
