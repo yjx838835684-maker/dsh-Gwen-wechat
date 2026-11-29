@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "WeChat Assistant (dsh-wechat)",
-    "description": "Improved WeChat assistant for DeepSeek Harness: bot binding, session switching, burst-message merging, proactive push, and a usage footer on every WeChat reply."
+    "title": "Gwen Bot",
+    "description": "Gwen's WeChat assistant (dsh-Gwen-wechat): WeChat bot binding, session switching, burst-message merging, proactive push, and a usage footer on every WeChat reply."
   }
 }
