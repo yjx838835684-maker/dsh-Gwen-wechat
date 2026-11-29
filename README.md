@@ -1,4 +1,4 @@
-# dsh-wechat · 改良版 dsh 微信推送助手
+# dsh-Gwen-wechat · Gwen 定制的微信助手
 
 把 DeepSeek Harness 完整接入微信：**扫码绑定 → 收发消息 → 多工作区会话 → 会话切换 → 主动推送 → 每条回复带用量页脚**，全部打包成一个插件。
 
@@ -83,7 +83,7 @@ Web 界面里的会话不会带这一行。页脚数据取自 DSH 自己的会�
 ## 安装
 
 ```sh
-dsh plugin --profile <你的 profile> add github:yjx838835684-maker/dsh-wechat
+dsh plugin --profile <你的 profile> add github:yjx838835684-maker/dsh-Gwen-wechat
 ```
 
 重启 DSH 生效。
@@ -93,7 +93,7 @@ dsh plugin --profile <你的 profile> add github:yjx838835684-maker/dsh-wechat
 ## 卸载
 
 ```sh
-dsh plugin --profile <你的 profile> remove dsh-wechat
+dsh plugin --profile <你的 profile> remove dsh-Gwen-wechat
 ```
 
 ## 致谢与许可
