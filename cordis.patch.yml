@@ -1,8 +1,7 @@
-# dsh-wechat bundle patch：一行装齐「完整 IM 宿主 + 微信增强」。
-# 入口 index.js 会同时装配 ./lib/index.js（派生自 @xmanrui/dsh-im 5.10.0）
+# dsh-Gwen-wechat bundle patch：一行装齐「微信专用 IM 宿主 + Gwen 增强」。
+# 入口 index.js 同时装配 ./lib/index.js（Gwen 定制版宿主，仅保留微信渠道）
 # 与 ./extras.js（渠道登记 / wechat_send / wechat_usage / 微信用量页脚）。
-# 安装：dsh plugin --profile <name> add github:yjx838835684-maker/dsh-wechat
-# 注意：本包已含完整 IM 宿主，不要与原版 @xmanrui/dsh-im 同时安装。
+# 安装：dsh plugin --profile <name> add github:yjx838835684-maker/dsh-Gwen-wechat
 - insert:
-    - id: dsh-wechat
-      name: 'dsh-wechat'
+    - id: dsh-gwen-wechat
+      name: 'dsh-gwen-wechat'
