@@ -90,6 +90,28 @@ dsh plugin --profile <你的 profile> add github:yjx838835684-maker/dsh-Gwen-wec
 
 > ⚠️ **不要与原版 `@xmanrui/dsh-im` 同时安装**——两者都会连同一个微信机器人，重复回复。迁移时先 `dsh plugin remove @xmanrui/dsh-im`。
 
+## Gwen 定制补充
+
+### 微信纯文本排版
+
+微信不渲染 markdown，所以每条出站消息发送前会被降级成纯文本：表格转成「· 列：值」列表、标题变【标题】、去掉加粗/斜体标记、代码块去围栏并缩进、链接保留为「文字（url）」。
+
+`~/.dsh/integrations/dsh-weixin/behavior.json` 里加 `"plainText": false` 可以关闭。
+
+### 提醒命令
+
+```
+/提醒 30分钟后 喝水
+/提醒 2小时后 看邮件
+/提醒 明天9点 交水电费
+/提醒 明天 9:30 交费
+/提醒 21:00 吃药
+/提醒 列表
+/提醒 取消 2
+```
+
+不带斜杠的「提醒 …」同样可用（仅当整条消息以「提醒」开头且后面能解析出时间）。到点由插件主动推送微信；提醒存在 `~/.dsh/integrations/dsh-weixin/reminders.json`，重启后依然有效，错过的提醒会在启动后补发。
+
 ## 卸载
 
 ```sh
