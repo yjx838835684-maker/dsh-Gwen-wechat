@@ -1,16 +1,31 @@
 /**
- * dsh-wechat/extras —— 在完整 IM 宿主（lib/index.js）之上叠加的三件事：
+ * dsh-wechat/extras —— 在完整 IM 宿主（lib/index.js）之上叠加的能力：
  *
  *  ① 渠道登记：把微信的主动发送能力登记进全局渠道注册表
  *     `globalThis.__dshChannelNotify.weixin`，让 dsh-memory-evolve 的
  *     de_channel_send / de_notify 也能直接发微信。
- *  ② 工具：`wechat_send`（主动推一条文本）、`wechat_usage`（取当前会话用量页脚）。
+ *  ② 工具：`wechat_send`（主动推一条文本）、`wechat_usage`（取当前会话用量页脚）、
+ *     `dsh_restart`（一键自重启动，用 Windows 计划任务执行，进程不会随应用被杀）。
  *  ③ 页脚：在微信会话里注入格式要求，回复最后一行追加一行用量：
  *     `¥0.123 · 上下文 8.4% · 完全权限 · 标准模式`。
  *
  * 账号数据与主包共用（~/.dsh/integrations/dsh-weixin/** + .credentials.yaml）。
  */
-import { installChannel, uninstallChannel, channelStatus, sendWeixinText, wechatSessionIds } from './lib/weixin.js'
+import { execFile } from 'node:child_process'
+import { writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import {
+  installChannel,
+  uninstallChannel,
+  channelStatus,
+  sendWeixinText,
+  wechatSessionIds,
+  loadAccount,
+  loadState,
+  recentRecipient,
+} from './lib/weixin.js'
 import { computeFooter } from './lib/usage.js'
 
 export const name = 'dsh-wechat-extras'
@@ -106,6 +121,155 @@ function wechatUsageTool() {
   }
 }
 
+/* ───────────────────────── 一键自重启动 ───────────────────────── */
+
+const RESTART_TASK = 'DSH-Restart'
+const DEFAULT_APP_PATH = 'C:\\Deepseek\\DeepSeek Harness.exe'
+
+function runCommand(command, argv, timeout = 30_000) {
+  return new Promise((resolve) => {
+    execFile(command, argv, { windowsHide: true, timeout }, (error, stdout, stderr) => {
+      resolve({ ok: !error, stdout: String(stdout ?? ''), stderr: String(stderr ?? error?.message ?? '') })
+    })
+  })
+}
+
+/** PS 单引号字符串转义 */
+function psQuote(value) {
+  return String(value ?? '').replace(/'/g, "''")
+}
+
+/**
+ * 生成重启脚本（Windows PowerShell）。
+ * 关键点：脚本由计划任务拉起，不在 DSH 的 Job 里，所以杀掉应用不会连它一起杀。
+ */
+export function buildRestartScript({
+  appPath = DEFAULT_APP_PATH,
+  baseUrl,
+  token,
+  toUserId,
+  contextToken,
+  delaySeconds = 8,
+} = {}) {
+  return [
+    '# 由 dsh-Gwen-wechat 生成：关闭并重新启动 DSH，前后各发一条微信通知。',
+    "$ErrorActionPreference = 'SilentlyContinue'",
+    `$app = '${psQuote(appPath)}'`,
+    `$toUser = '${psQuote(toUserId)}'`,
+    `$token = '${psQuote(token)}'`,
+    `$baseUrl = '${psQuote(baseUrl)}'`,
+    `$ctxToken = '${psQuote(contextToken)}'`,
+    `$delay = ${Math.max(0, Number(delaySeconds) || 0)}`,
+    '',
+    'function Send-WeChat([string]$text) {',
+    '  $body = @{',
+    "    msg = @{ from_user_id = ''; to_user_id = $toUser; client_id = ('dsh-restart-' + [guid]::NewGuid().ToString()); message_type = 2; message_state = 2; item_list = @(@{ type = 1; text_item = @{ text = $text } }); context_token = $ctxToken }",
+    "    base_info = @{ channel_version = '2.4.6'; bot_agent = 'dsh-restart' }",
+    '  } | ConvertTo-Json -Depth 8 -Compress',
+    '  $payload = [Text.Encoding]::UTF8.GetBytes($body)',
+    '  $headers = @{',
+    "    'iLink-App-Id' = 'bot'",
+    "    'iLink-App-ClientVersion' = '132102'",
+    "    AuthorizationType = 'ilink_bot_token'",
+    "    'X-WECHAT-UIN' = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-Random -Minimum 1000 -Maximum 9999).ToString()))",
+    "    Authorization = ('Bearer ' + $token)",
+    '  }',
+    "  Invoke-RestMethod -Uri ($baseUrl + 'ilink/bot/sendmessage') -Method POST -Headers $headers -ContentType 'application/json; charset=utf-8' -Body $payload | Out-Null",
+    '}',
+    '',
+    'function Finish([string]$text) {',
+    '  Send-WeChat $text',
+    "  schtasks /delete /tn 'DSH-Restart' /f | Out-Null",
+    '  exit 0',
+    '}',
+    '',
+    'Start-Sleep -Seconds $delay',
+    "Send-WeChat '正在重启 DSH，约 40 秒后恢复…'",
+    "Get-Process -Name 'DeepSeek Harness' -ErrorAction SilentlyContinue | Stop-Process -Force",
+    'Start-Sleep -Seconds 2',
+    'Start-Process -FilePath $app',
+    'for ($i = 0; $i -lt 30; $i++) {',
+    '  Start-Sleep -Seconds 2',
+    "  if (Get-Process -Name 'DeepSeek Harness' -ErrorAction SilentlyContinue) { Finish 'DSH 已重启完成' }",
+    '}',
+    'Start-Process -FilePath $app',
+    'for ($i = 0; $i -lt 15; $i++) {',
+    '  Start-Sleep -Seconds 2',
+    "  if (Get-Process -Name 'DeepSeek Harness' -ErrorAction SilentlyContinue) { Finish 'DSH 已重启完成（重试后）' }",
+    '}',
+    "Send-WeChat 'DSH 重启失败，请手动打开应用'",
+  ].join('\r\n')
+}
+
+/**
+ * 排一次重启：写临时 PS 脚本 + 建一次性计划任务（下一分钟触发）。
+ * @returns {Promise<{ scheduledAt: string, file: string, taskName: string }>}
+ */
+export async function scheduleRestart({ delaySeconds = 8, appPath = DEFAULT_APP_PATH } = {}) {
+  if (process.platform !== 'win32') throw new Error('自重启动目前只支持 Windows')
+  const account = loadAccount()
+  if (!account) throw new Error('微信机器人未配置，重启后无法通知你')
+  const state = loadState(account.botId)
+  const toUserId = recentRecipient(account, state)
+  const contextToken = state?.contextTokens?.users?.[toUserId]?.token ?? ''
+
+  const script = buildRestartScript({
+    appPath,
+    baseUrl: account.baseUrl,
+    token: account.token,
+    toUserId,
+    contextToken,
+    delaySeconds,
+  })
+  const file = join(tmpdir(), `dsh-restart-${Date.now()}.ps1`)
+  // PowerShell 5.1 需要 BOM 才能把中文按 UTF-8 读对
+  await writeFile(file, Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(script, 'utf8')]))
+
+  const at = new Date(Date.now() + 60_000)
+  const hhmm = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`
+  const action = `powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "${file}"`
+
+  await runCommand('schtasks', ['/delete', '/tn', RESTART_TASK, '/f'])
+  const created = await runCommand('schtasks', ['/create', '/tn', RESTART_TASK, '/tr', action, '/sc', 'once', '/st', hhmm, '/f'])
+  if (!created.ok) throw new Error(`创建计划任务失败：${created.stderr || created.stdout}`)
+  return { scheduledAt: hhmm, file, taskName: RESTART_TASK }
+}
+
+function restartTool() {
+  return {
+    name: 'dsh_restart',
+    description:
+      '重启 DSH 应用（关闭后自动重新打开，约 40 秒恢复）。用 Windows 计划任务执行，不受“子进程随应用被杀”影响；' +
+      '重启前后各给用户微信发一条通知。**只在用户明确要求重启时使用**。',
+    parameters: {
+      type: 'object',
+      properties: {
+        delaySeconds: { type: 'integer', minimum: 0, maximum: 120, description: '延迟秒数，默认 8（留时间让当前回复发出去）' },
+      },
+      required: [],
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          ok: { type: 'boolean' },
+          scheduledAt: { type: 'string', description: '计划触发时间 HH:mm' },
+          taskName: { type: 'string' },
+        },
+        required: ['ok', 'scheduledAt', 'taskName'],
+      },
+      render(_args, value) {
+        return [{ type: 'text', text: `已排程：${value?.scheduledAt ?? '?'} 重启 DSH（任务 ${value?.taskName ?? ''}）` }]
+      },
+    },
+    async execute(args) {
+      const info = await scheduleRestart({ delaySeconds: Number(args?.delaySeconds ?? 8) })
+      return { ok: true, scheduledAt: info.scheduledAt, taskName: info.taskName }
+    },
+  }
+}
+
 /** 只有绑定在微信私聊上的会话才注入页脚指令，其它会话返回空串。 */
 function footerInstructionText(context) {
   const sessionId = context?.agent?.session?.id ?? null
@@ -154,6 +318,7 @@ export function apply(ctx) {
   try {
     ctx.effect(() => ctx.tools.register(wechatSendTool()), 'dsh-wechat: wechat_send')
     ctx.effect(() => ctx.tools.register(wechatUsageTool()), 'dsh-wechat: wechat_usage')
+    ctx.effect(() => ctx.tools.register(restartTool()), 'dsh-wechat: dsh_restart')
   } catch (error) {
     console.error('[dsh-wechat] 工具注册失败：', error?.message ?? error)
   }
