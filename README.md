@@ -83,6 +83,14 @@
 
 Web 界面里的会话不会带这一行。页脚数据取自 DSH 的会话投影缓存，不是估算。
 
+### `dsh_restart`
+
+一句话让插件重启 DSH（关掉再自动打开，约 40 秒恢复），不用跑到电脑前。
+
+- 用 Windows **计划任务**执行：重启程序不在 DSH 的进程 Job 里，不会被「关应用」一起杀掉
+- 重启前后各发一条微信通知（正在重启 / 已重启完成）
+- 失败自动重试一次，仍失败会微信告警
+
 ### 渠道注册表登记
 
 把微信登记进 `globalThis.__dshChannelNotify.weixin`，装了 [`dsh-memory-evolve`](https://github.com/yjx838835684-maker/dsh-memory-evolve) 时，它的 `de_channel_send` / `de_notify` 可直接发微信。
