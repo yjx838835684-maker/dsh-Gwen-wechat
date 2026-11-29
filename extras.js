@@ -149,7 +149,7 @@ export function buildRestartScript({
   token,
   toUserId,
   contextToken,
-  delaySeconds = 8,
+  delaySeconds = 5,
 } = {}) {
   return [
     '# 由 dsh-Gwen-wechat 生成：关闭并重新启动 DSH，前后各发一条微信通知。',
@@ -205,7 +205,7 @@ export function buildRestartScript({
  * 排一次重启：写临时 PS 脚本 + 建一次性计划任务（下一分钟触发）。
  * @returns {Promise<{ scheduledAt: string, file: string, taskName: string }>}
  */
-export async function scheduleRestart({ delaySeconds = 8, appPath = DEFAULT_APP_PATH } = {}) {
+export async function scheduleRestart({ delaySeconds = 5, appPath = DEFAULT_APP_PATH } = {}) {
   if (process.platform !== 'win32') throw new Error('自重启动目前只支持 Windows')
   const account = loadAccount()
   if (!account) throw new Error('微信机器人未配置，重启后无法通知你')
@@ -225,14 +225,18 @@ export async function scheduleRestart({ delaySeconds = 8, appPath = DEFAULT_APP_
   // PowerShell 5.1 需要 BOM 才能把中文按 UTF-8 读对
   await writeFile(file, Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(script, 'utf8')]))
 
-  const at = new Date(Date.now() + 60_000)
-  const hhmm = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`
+  // 触发时间先放到 24 小时后（防止任务残留被误触发），真正执行靠 /run 立即启动：
+  // 由计划任务服务拉起，进程不在 DSH 的 Job 里，杀应用杀不到它。
+  const later = new Date(Date.now() + 24 * 3600 * 1000)
+  const hhmm = `${String(later.getHours()).padStart(2, '0')}:${String(later.getMinutes()).padStart(2, '0')}`
   const action = `powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "${file}"`
 
   await runCommand('schtasks', ['/delete', '/tn', RESTART_TASK, '/f'])
   const created = await runCommand('schtasks', ['/create', '/tn', RESTART_TASK, '/tr', action, '/sc', 'once', '/st', hhmm, '/f'])
   if (!created.ok) throw new Error(`创建计划任务失败：${created.stderr || created.stdout}`)
-  return { scheduledAt: hhmm, file, taskName: RESTART_TASK }
+  const ran = await runCommand('schtasks', ['/run', '/tn', RESTART_TASK])
+  if (!ran.ok) throw new Error(`启动计划任务失败：${ran.stderr || ran.stdout}`)
+  return { scheduledAt: '立即', file, taskName: RESTART_TASK }
 }
 
 function restartTool() {
@@ -244,7 +248,7 @@ function restartTool() {
     parameters: {
       type: 'object',
       properties: {
-        delaySeconds: { type: 'integer', minimum: 0, maximum: 120, description: '延迟秒数，默认 8（留时间让当前回复发出去）' },
+        delaySeconds: { type: 'integer', minimum: 0, maximum: 120, description: '延迟秒数，默认 5（留时间让当前回复发出去）' },
       },
       required: [],
     },
@@ -260,11 +264,11 @@ function restartTool() {
         required: ['ok', 'scheduledAt', 'taskName'],
       },
       render(_args, value) {
-        return [{ type: 'text', text: `已排程：${value?.scheduledAt ?? '?'} 重启 DSH（任务 ${value?.taskName ?? ''}）` }]
+        return [{ type: 'text', text: `已触发：${value?.scheduledAt ?? '?'} 重启 DSH（任务 ${value?.taskName ?? ''}）` }]
       },
     },
     async execute(args) {
-      const info = await scheduleRestart({ delaySeconds: Number(args?.delaySeconds ?? 8) })
+      const info = await scheduleRestart({ delaySeconds: Number(args?.delaySeconds ?? 5) })
       return { ok: true, scheduledAt: info.scheduledAt, taskName: info.taskName }
     },
   }
