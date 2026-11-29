@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "IM bots (dsh-im)",
-    "description": "Connect Telegram, WhatsApp, Slack, Discord, Matrix, WeChat, Feishu, WeCom, DingTalk, and QQ to DSH."
+    "title": "WeChat Assistant (dsh-wechat)",
+    "description": "Improved WeChat assistant for DeepSeek Harness: bot binding, session switching, burst-message merging, proactive push, and a usage footer on every WeChat reply."
   }
 }
