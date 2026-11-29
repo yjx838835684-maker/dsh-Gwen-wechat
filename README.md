@@ -92,6 +92,12 @@ dsh plugin --profile <你的 profile> add github:yjx838835684-maker/dsh-Gwen-wec
 
 ## Gwen 定制补充
 
+### 出站文本整形
+
+发送前对 markdown 做轻量降级：标题变【标题】、去掉加粗/斜体/行内代码标记、代码块去围栏并缩进、链接保留为「文字（url）」。**markdown 表格原样保留**（微信客户端可正常渲染）。
+
+`~/.dsh/integrations/dsh-weixin/behavior.json` 里加 `"plainText": false` 可以关闭。
+
 ### 提醒命令
 
 ```
