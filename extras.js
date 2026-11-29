@@ -47,7 +47,7 @@ function wechatSendTool() {
         required: ['ok', 'toUserId', 'messageId'],
       },
       render(_args, value) {
-        return `微信已发送 → ${value?.toUserId ?? ''}`
+        return [{ type: 'text', text: `微信已发送 → ${value?.toUserId ?? ''}` }]
       },
     },
     async execute(args) {
@@ -78,7 +78,7 @@ function wechatUsageTool() {
         required: ['line'],
       },
       render(_args, value) {
-        return value?.line ?? '暂无用量数据'
+        return [{ type: 'text', text: value?.line ?? '暂无用量数据' }]
       },
     },
     execute(args, exec) {
