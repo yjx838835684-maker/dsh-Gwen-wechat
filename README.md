@@ -92,12 +92,6 @@ dsh plugin --profile <你的 profile> add github:yjx838835684-maker/dsh-Gwen-wec
 
 ## Gwen 定制补充
 
-### 微信纯文本排版
-
-微信不渲染 markdown，所以每条出站消息发送前会被降级成纯文本：表格转成「· 列：值」列表、标题变【标题】、去掉加粗/斜体标记、代码块去围栏并缩进、链接保留为「文字（url）」。
-
-`~/.dsh/integrations/dsh-weixin/behavior.json` 里加 `"plainText": false` 可以关闭。
-
 ### 提醒命令
 
 ```
